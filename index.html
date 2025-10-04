@@ -1,0 +1,135 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Fitness Planner – Roadmap (Inline)</title>
+    <script src="https://unpkg.com/react@18/umd/react.development.js" crossorigin></script>
+    <script src="https://unpkg.com/react-dom@18/umd/react-dom.development.js" crossorigin></script>
+    <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+    <script src="https://cdn.tailwindcss.com"></script>
+  </head>
+  <body class="bg-gradient-to-b from-white to-gray-50 text-gray-900">
+    <div id="root"></div>
+
+    <!-- Bootstrap data -->
+    <script type="application/json" id="bootstrap-data">{"level": "Beginner", "workout": {"Beginner": [], "Intermediate": [], "Advanced": []}, "nutrition": {"Beginner": [], "Intermediate": [], "Advanced": []}}</script>
+
+    <script type="text/babel">
+      const LS_KEY = "fitnessPlanner_roadmap_v1";
+
+      function useLocalState(key, initial) {
+        const [state, setState] = React.useState(() => {
+          try { const s = localStorage.getItem(key); return s ? JSON.parse(s) : initial; } catch { return initial; }
+        });
+        React.useEffect(() => { try { localStorage.setItem(key, JSON.stringify(state)); } catch{} }, [key, state]);
+        return [state, setState];
+      }
+
+      function SectionHeader({ title, right }) {
+        return (<div className="flex items-center justify-between mb-4"><h2 className="text-xl font-semibold">{title}</h2><div className="flex items-center gap-2">{right}</div></div>);
+      }
+      function Pill({ children }) { return (<span className="px-3 py-1 rounded-full text-sm border bg-white text-gray-700 border-gray-300">{children}</span>); }
+      function Toggle({ value, onChange, options }) {
+        return (<div className="inline-flex rounded-2xl overflow-hidden border border-gray-300">
+          {options.map(o => (<button key={o} onClick={() => onChange(o)} className={"px-4 py-2 text-sm " + (value===o? "bg-gray-900 text-white":"bg-white text-gray-700")}>{o}</button>))}
+        </div>);
+      }
+      function Stat({ label, value, suffix="" }) { return (<div className="p-3 rounded-xl bg-gray-50 border"><div className="text-sm text-gray-500">{label}</div><div className="text-2xl font-semibold">{value}{suffix}</div></div>); }
+      function useTimer(){ const [sec,setSec]=React.useState(0); const [run,setRun]=React.useState(false);
+        React.useEffect(()=>{ if(!run) return; const t=setInterval(()=>setSec(s=>s+1),1000); return ()=>clearInterval(t); },[run]);
+        const mm=String(Math.floor(sec/60)).padStart(2,"0"); const ss=String(sec%60).padStart(2,"0");
+        return { display:`${mm}:${ss}`, running:run, toggle:()=>setRun(r=>!r), reset:()=>setSec(0)}; }
+
+      function WorkoutTab({ data, setData, level }){
+        const [dayIdx,setDayIdx]=React.useState(0); const timer=useTimer(); const days=data[level]??[];
+        const totalCount=React.useMemo(()=>{ const d=days[dayIdx]; if(!d) return 0; return d.blocks.reduce((a,b)=>a+b.exercises.length,0); },[days,dayIdx]);
+        const completeCount=React.useMemo(()=>{ const d=days[dayIdx]; if(!d) return 0; let c=0; d.blocks.forEach(b=>b.exercises.forEach(e=>c+=e.done?1:0)); return c; },[days,dayIdx]);
+        const toggleDone=(bi,ei)=>{ const next={...data}; next[level]=days.map((day,i)=>i!==dayIdx?day:{...day,blocks:day.blocks.map((b,j)=>j!==bi?b:{...b,exercises:b.exercises.map((e,k)=>k!==ei?e:{...e,done:!e.done})})}); setData(next); };
+        const setNote=(bi,ei,note)=>{ const next={...data}; next[level]=days.map((day,i)=>i!==dayIdx?day:{...day,blocks:day.blocks.map((b,j)=>j!==bi?b:{...b,exercises:b.exercises.map((e,k)=>k!==ei?e:{...e,note})})}); setData(next); };
+        return (<div className="space-y-4">
+          <SectionHeader title={`Workout – ${level}`} right={<div className="flex gap-2 items-center"><div className="text-sm text-gray-500">Rest Timer</div><Pill>{timer.display}</Pill><button className="px-3 py-2 rounded-xl border" onClick={timer.toggle}>{timer.running? "Pause":"Start"}</button><button className="px-3 py-2 rounded-xl border" onClick={timer.reset}>Reset</button><button className="px-3 py-2 rounded-xl border" onClick={() => window.print()}>Print / PDF</button></div>} />
+          <div className="flex gap-2 overflow-auto pb-2">{days.map((d,i)=>(<button key={i} onClick={()=>setDayIdx(i)} className={"px-4 py-2 rounded-2xl border whitespace-nowrap "+(i===dayIdx?"bg-black text-white border-black":"bg-white")}>{d.day}</button>))}</div>
+          {days[dayIdx]? (<div className="grid gap-4">
+            <div className="grid grid-cols-2 md:grid-cols-4 gap-3"><Stat label="Completed Exercises" value={`${completeCount}/${totalCount}`} /><Stat label="Blocks" value={days[dayIdx].blocks.length} /><Stat label="Est. Duration" value={Math.max(45,totalCount*3)} suffix=" min" /><Stat label="Avg RPE" value={(days[dayIdx].blocks.flatMap(b=>b.exercises).reduce((a,e)=>a+(e.rpe||0),0)/Math.max(1,totalCount)).toFixed(1)} /></div>
+            {days[dayIdx].blocks.map((block,bi)=>(<div key={bi} className="border rounded-2xl p-4 bg-white shadow-sm">
+              <div className="font-semibold mb-3">{block.title}</div>
+              <div className="overflow-x-auto"><table className="min-w-full text-sm"><thead><tr className="bg-gray-100 text-gray-700"><th className="p-2 text-left">Exercise</th><th className="p-2">Sets</th><th className="p-2">Reps</th><th className="p-2">RPE</th><th className="p-2">Done</th><th className="p-2 text-left">Notes</th></tr></thead>
+              <tbody>{block.exercises.map((ex,ei)=>(<tr key={ei} className="border-t"><td className="p-2 font-medium">{ex.name}</td><td className="p-2 text-center">{ex.sets}</td><td className="p-2 text-center">{ex.reps}</td><td className="p-2 text-center">{ex.rpe}</td><td className="p-2 text-center"><input type="checkbox" className="w-5 h-5" checked={!!ex.done} onChange={()=>toggleDone(bi,ei)} /></td><td className="p-2"><input type="text" className="w-full border rounded-xl px-3 py-2" placeholder="Add a quick note (weight used, tempo, etc.)" value={ex.note || ""} onChange={(e)=>setNote(bi,ei,e.target.value)} /></td></tr>))}</tbody></table></div>
+            </div>))}
+          </div>) : (<div className="text-gray-500">No workouts defined for this level yet.</div>)}
+        </div>);
+      }
+
+      function NutritionTab({ data, setData, level }){
+        const [dayIdx,setDayIdx]=React.useState(0); const days=data[level]??[];
+        const totals=React.useMemo(()=>{ const d=days[dayIdx]; if(!d) return {p:0,c:0,f:0,k:0}; const p=d.meals.reduce((a,m)=>a+(m.protein||0),0); const c=d.meals.reduce((a,m)=>a+(m.carbs||0),0); const f=d.meals.reduce((a,m)=>a+(m.fat||0),0); const k=d.meals.reduce((a,m)=>a+(m.kcal||0),0); return {p,c,f,k}; },[days,dayIdx]);
+        const setMealField=(mi,field,value)=>{ const next={...data}; next[level]=days.map((day,i)=>i!==dayIdx?day:{...day,meals:day.meals.map((m,j)=>j!==mi?m:{...m,[field]:value})}); setData(next); };
+        const addMeal=()=>{ const next={...data}; next[level]=days.map((day,i)=>i!==dayIdx?day:{...day,meals:[...day.meals,{name:"New Meal",protein:0,carbs:0,fat:0,kcal:0,ingredients:[]}]}); setData(next); };
+        const addIngredient=(mi)=>{ const item=prompt("Ingredient name?"); if(!item) return; const qty=Number(prompt("Quantity (number)?")||0); const unit=prompt("Unit (g/ml/pcs/etc)?")||"g"; const next={...data}; next[level]=days.map((day,i)=>i!==dayIdx?day:{...day,meals:day.meals.map((m,j)=>j!==mi?m:{...m,ingredients:[...(m.ingredients||[]),{ item, qty, unit }]})}); setData(next); };
+        return (<div className="space-y-4">
+          <SectionHeader title={`Nutrition – ${level}`} right={<button className="px-3 py-2 rounded-xl border" onClick={()=>window.print()}>Print / PDF</button>} />
+          <div className="flex gap-2 overflow-auto pb-2">{days.map((d,i)=>(<button key={i} onClick={()=>setDayIdx(i)} className={"px-4 py-2 rounded-2xl border whitespace-nowrap "+(i===dayIdx?"bg-black text-white border-black":"bg-white")}>{d.day}</button>))}</div>
+          {days[dayIdx]? (<div className="grid gap-4">
+            <div className="grid grid-cols-2 md:grid-cols-4 gap-3"><Stat label="Protein" value={totals.p} suffix=" g" /><Stat label="Carbs" value={totals.c} suffix=" g" /><Stat label="Fat" value={totals.f} suffix=" g" /><Stat label="Calories" value={totals.k} suffix=" kcal" /></div>
+            <div className="grid gap-4">{days[dayIdx].meals.map((meal,mi)=>(<div key={mi} className="border rounded-2xl p-4 bg-white shadow-sm">
+              <div className="flex items-center justify-between gap-2 mb-2"><input className="text-lg font-semibold w-full border rounded-xl px-3 py-2" value={meal.name} onChange={(e)=>setMealField(mi,"name",e.target.value)} /><button className="px-3 py-2 rounded-xl border" onClick={()=>addIngredient(mi)}>+ Ingredient</button></div>
+              <div className="grid grid-cols-2 md:grid-cols-4 gap-3 mb-3">
+                <div><label className="text-sm text-gray-500">Protein (g)</label><input type="number" className="w-full border rounded-xl px-3 py-2" value={meal.protein} onChange={(e)=>setMealField(mi,"protein",Number(e.target.value))} /></div>
+                <div><label className="text-sm text-gray-500">Carbs (g)</label><input type="number" className="w-full border rounded-xl px-3 py-2" value={meal.carbs} onChange={(e)=>setMealField(mi,"carbs",Number(e.target.value))} /></div>
+                <div><label className="text-sm text-gray-500">Fat (g)</label><input type="number" className="w-full border rounded-xl px-3 py-2" value={meal.fat} onChange={(e)=>setMealField(mi,"fat",Number(e.target.value))} /></div>
+                <div><label className="text-sm text-gray-500">Calories (kcal)</label><input type="number" className="w-full border rounded-xl px-3 py-2" value={meal.kcal} onChange={(e)=>setMealField(mi,"kcal",Number(e.target.value))} /></div>
+              </div>
+              {meal.ingredients?.length ? (<div className="overflow-x-auto"><table className="min-w-full text-sm"><thead><tr className="bg-gray-100 text-gray-700"><th className="p-2 text-left">Ingredient</th><th className="p-2">Qty</th><th className="p-2">Unit</th></tr></thead><tbody>{meal.ingredients.map((ing,ii)=>(<tr key={ii} className="border-t"><td className="p-2 font-medium">{ing.item}</td><td className="p-2 text-center">{ing.qty}</td><td className="p-2 text-center">{ing.unit}</td></tr>))}</tbody></table></div>) : (<div className="text-sm text-gray-500">No ingredients yet.</div>)}
+            </div>))}</div>
+            <button className="px-4 py-2 rounded-2xl border" onClick={addMeal}>+ Add Meal</button>
+          </div>) : (<div className="text-gray-500">No menu defined for this level yet.</div>)}
+        </div>);
+      }
+
+      function GroceriesTab({ data, level }){
+        const days=data[level]??[]; const [checked,setChecked]=React.useState({});
+        const list=React.useMemo(()=>{ const map=new Map(); days.forEach(d=>d.meals?.forEach(m=>m.ingredients?.forEach(({ item, qty, unit })=>{ const k=`${{item}}__${{unit}}`; map.set(k,(map.get(k)||0)+(qty||0)); }))); return Array.from(map.entries()).map(([k,total])=>{ const [item,unit]=k.split("__"); return { item, unit, total }; }); },[days]);
+        return (<div className="space-y-4">
+          <SectionHeader title={`Groceries – ${level}`} right={<button className="px-3 py-2 rounded-xl border" onClick={()=>window.print()}>Print / PDF</button>} />
+          {list.length ? (<div className="border rounded-2xl p-4 bg-white shadow-sm"><div className="grid md:grid-cols-2 gap-2">
+            {list.map((row,i)=>(<label key={i} className={"flex items-center justify-between gap-3 p-2 rounded-xl border "+(checked[row.item]?"opacity-50":"")}>
+              <div className="flex items-center gap-2"><input type="checkbox" className="w-5 h-5" checked={!!checked[row.item]} onChange={(e)=>setChecked(c=>({...c,[row.item]:e.target.checked}))} /><span className="font-medium">{row.item}</span></div>
+              <span className="text-gray-700">{row.total} {row.unit}</span>
+            </label>))}
+          </div></div>) : (<div className="text-gray-500">No ingredients found. Add meals with ingredients in the Nutrition tab.</div>)}
+        </div>);
+      }
+
+      function App(){
+        const bootEl=document.getElementById("bootstrap-data");
+        let initial={}; try { initial=JSON.parse(bootEl.textContent||"{}"); } catch { initial={}; }
+        const [tab,setTab]=React.useState("Workout");
+        const [state,setState]=useLocalState(LS_KEY, initial);
+        const level=state.level||"Beginner";
+        const setLevel=(level)=>setState(s=>({...s,level}));
+        const setWorkout=(workout)=>setState(s=>({...s,workout}));
+        const setNutrition=(nutrition)=>setState(s=>({...s,nutrition}));
+        return (<div className="min-h-screen print:bg-white">
+          <div className="max-w-5xl mx-auto p-4 md:p-8">
+            <header className="flex items-center justify-between gap-3 mb-6">
+              <div><h1 className="text-2xl md:text-3xl font-bold">Fitness Planner – Roadmap</h1><p className="text-gray-600 text-sm">Auto-imported from your Roadmap Excel. Data saves locally.</p></div>
+              <div className="flex items-center gap-3"><Toggle value={level} onChange={setLevel} options={["Beginner","Intermediate","Advanced"]} /></div>
+            </header>
+            <nav className="flex items-center gap-2 mb-6">{["Workout","Nutrition","Groceries"].map(t=>(<button key={t} onClick={()=>setTab(t)} className={"px-4 py-2 rounded-2xl border "+(tab===t?"bg-black text-white border-black":"bg-white")}>{t}</button>))}</nav>
+            <main className="pb-24">
+              {tab==="Workout" && (<WorkoutTab data={state.workout} setData={w=>setWorkout(w)} level={level} />)}
+              {tab==="Nutrition" && (<NutritionTab data={state.nutrition} setData={n=>setNutrition(n)} level={level} />)}
+              {tab==="Groceries" && (<GroceriesTab data={state.nutrition} level={level} />)}
+            </main>
+            <footer className="text-center text-sm text-gray-500"><div className="mt-6">Ctrl/Cmd+P to export. iPhone: Share → Print → Save to Files.</div></footer>
+          </div>
+          <style>{`@media print { nav, header, footer { display: none !important; } .shadow-sm { box-shadow: none; } }`}</style>
+        </div>);
+      }
+
+      const root = ReactDOM.createRoot(document.getElementById("root"));
+      root.render(<App />);
+    </script>
+  </body>
+</html>
